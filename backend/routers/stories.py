@@ -14,6 +14,11 @@ from models.schemas import (
 )
 from services.prompt_service import prompt_service
 from services.gemini_service import gemini_service
+from services.storybook_service import (
+    normalize_storybook_payload,
+    build_story_content_from_pages,
+    build_visual_template,
+)
 
 router = APIRouter(prefix="/stories", tags=["Stories"])
 
@@ -137,112 +142,73 @@ async def generate_story(
         )
     
     try:
-        # 1. Construir descripción del contexto
-        print(f"[generateStory] 📝 Construyendo contexto...")
-        context_parts = [f"Tema: {story_inputs.theme}"]
-        
-        # Agregar personajes si fueron seleccionados
-        if story_inputs.character_names and len(story_inputs.character_names) > 0:
-            characters_str = ", ".join(story_inputs.character_names)
-            context_parts.append(f"Personajes: {characters_str}")
-        
-        # Agregar lección moral si existe
-        if story_inputs.moral_lesson:
-            context_parts.append(f"Lección moral: {story_inputs.moral_lesson}")
-        
-        # Agregar elementos especiales si existen
-        if story_inputs.special_elements:
-            context_parts.append(f"Elementos especiales: {story_inputs.special_elements}")
-        
-        context = " | ".join(context_parts)
-        print(f"[generateStory] Contexto construido: {context}")
-        
-        # 2. Convertir formato moderno a formato de prompt legacy
-        # Si no hay personajes, usar tema como base
-        main_character = story_inputs.character_names[0] if story_inputs.character_names else "un personaje"
+        # 1. Definir personaje principal y brief editorial
+        main_character = story_inputs.character_names[0] if story_inputs.character_names else "Nico"
+        supporting_characters = story_inputs.character_names[1:] if story_inputs.character_names and len(story_inputs.character_names) > 1 else []
         print(f"[generateStory] Personaje principal: {main_character}")
-        
-        prompt_inputs = StoryPromptInput(
-            personaje=main_character,
-            contexto_opcional=context,
-            emocion_objetivo=story_inputs.moral_lesson,
-            personajes_secundarios=story_inputs.character_names[1:] if story_inputs.character_names and len(story_inputs.character_names) > 1 else None
+
+        prompt = (
+            f"Libro infantil para 2-4 años, 10 páginas totales (1 portada + 9 de historia). "
+            f"Tema: {story_inputs.theme}. Protagonista: {main_character}. "
+            f"Secundarios: {', '.join(supporting_characters) if supporting_characters else 'ninguno'}. "
+            f"Lección moral: {story_inputs.moral_lesson or 'compartir y cuidar'}. "
+            f"Elementos especiales: {story_inputs.special_elements or 'ninguno'}."
         )
-        
-        # 2.5. Buscar cuentos similares con RAG
-        print(f"[generateStory] 🔍 Buscando cuentos similares con RAG...")
-        from services.rag_service import rag_service
-        
-        similar_stories = await rag_service.search_similar_stories(
-            db=db_session,
-            theme=story_inputs.theme,
-            target_age=story_inputs.target_age,
-            top_k=2,  # Máximo 2 ejemplos
-            min_similarity=0.5,  # Similitud mínima 50%
-            min_score=7.5  # Score mínimo 7.5/10
-        )
-        
-        if similar_stories:
-            print(f"[generateStory] ✅ RAG encontró {len(similar_stories)} ejemplos similares")
-        else:
-            print(f"[generateStory] ℹ️ RAG no encontró ejemplos suficientemente similares")
-        
-        print(f"[generateStory] 🔧 Generando prompt con prompt_service...")
-        prompt = await prompt_service.build_story_prompt(
-            prompt_inputs, 
-            apply_lessons=True,
-            similar_stories=similar_stories
-        )
-        print(f"[generateStory] ✅ Prompt generado ({len(prompt)} caracteres)")
-        
+
         # Trackear lecciones aplicadas
         from services.learning_service import learning_service
         active_lessons = learning_service.get_active_lessons()
         applied_lesson_ids = [lesson['lesson_id'] for lesson in active_lessons]
-        
-        if applied_lesson_ids:
-            print(f"[generateStory] 🎓 Aplicando {len(applied_lesson_ids)} lecciones al cuento")
-        
-        # 3. Generar cuento con Gemini
-        print(f"[generateStory] 🤖 Enviando request a Gemini...")
-        gemini_response = await gemini_service.generate_story(prompt)
-        
-        if not gemini_response:
-            print(f"[generateStory] ❌ Gemini no retornó contenido o título válido")
+
+        # 2. Generar estructura de libro con Gemini
+        print(f"[generateStory] 🤖 Generando storybook estructurado...")
+        raw_storybook = await gemini_service.generate_storybook(
+            theme=story_inputs.theme,
+            main_character=main_character,
+            supporting_characters=supporting_characters,
+            moral_lesson=story_inputs.moral_lesson,
+            special_elements=story_inputs.special_elements,
+            target_age=min(story_inputs.target_age or 3, 4),
+        )
+
+        if not raw_storybook:
+            print(f"[generateStory] ❌ Gemini no retornó storybook válido")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Error generando el cuento con Gemini: No se pudo obtener título o contenido."
+                detail="Error generando el libro visual con Gemini."
             )
-        
-        title = gemini_response.get("title", f"Cuento sobre {story_inputs.theme}")
-        story_content = gemini_response.get("content")
-        
-        # Limpiar título de markdown o caracteres especiales (puede que Gemini aún los ponga)
-        title = title.replace('#', '').replace('*', '').strip()
+
+        storybook = normalize_storybook_payload(raw_storybook)
+        title = storybook["title"].replace('#', '').replace('*', '').strip()
         if len(title) > 100:
             title = title[:97] + "..."
-        
-        print(f"[generateStory] ✅ Cuento generado ({len(story_content)} caracteres)")
-        print(f"[generateStory] 📌 Título: {title}")
-        
-        # 5. Generar embedding
+
+        story_content = build_story_content_from_pages(storybook["pages"])
+        print(f"[generateStory] ✅ Storybook generado: {len(storybook['pages'])} páginas de historia")
+
+        # 3. Generar embedding
         print(f"[generateStory] 📊 Generando embedding...")
         embedding_vector = await gemini_service.generate_embedding(story_content)
         print(f"[generateStory] ✅ Embedding generado")
-        
-        # 6. Generar plantilla de ilustraciones
-        print(f"[generateStory] 🎨 Generando plantilla de ilustraciones...")
-        illustration_template = await gemini_service.generate_illustration_template(story_content, title)
-        print(f"[generateStory] ✅ Plantilla de ilustraciones generada")
-        
-        # 7. Guardar en base de datos (SQLite usa embedding_json en lugar de embedding)
+
+        # 4. Generar plantilla visual moderna + fallback legacy
+        print(f"[generateStory] 🎨 Generando plantilla visual del libro...")
+        visual_template = build_visual_template(storybook, main_character)
+        legacy_template = await gemini_service.generate_illustration_template(story_content, title)
+        illustration_template = {
+            "storybook": visual_template,
+            "legacy_template": legacy_template,
+        }
+        print(f"[generateStory] ✅ Plantillas de ilustración listas")
+
+        # 5. Guardar en base de datos
         print(f"[generateStory] 💾 Guardando en base de datos...")
         db_story = Story(
             title=title,
             content=story_content,
             is_seed=False,
-            embedding_json=embedding_vector,  # SQLite usa JSON para el vector
-            illustration_template=illustration_template,  # JSON con plantilla de ilustraciones
+            embedding_json=embedding_vector,
+            illustration_template=illustration_template,
         )
         db_session.add(db_story)
         db_session.commit()
@@ -265,6 +231,8 @@ async def generate_story(
             content=db_story.content,
             version=db_story.version,
             is_seed=db_story.is_seed,
+            illustration_template=db_story.illustration_template,
+            storybook=storybook,
             created_at=db_story.created_at,
             prompt_used=prompt,
         )

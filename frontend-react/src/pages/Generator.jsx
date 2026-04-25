@@ -8,8 +8,7 @@ export default function Generator() {
   const [selectedChars, setSelectedChars] = useState([])
   const [theme, setTheme] = useState('')
   const [moralLesson, setMoralLesson] = useState('')
-  const [targetAge, setTargetAge] = useState('')
-  const [length, setLength] = useState('medium')
+  const [targetAge, setTargetAge] = useState('3')
   const [specialElements, setSpecialElements] = useState('')
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -53,8 +52,10 @@ export default function Generator() {
         theme,
         character_names: selectedChars.length > 0 ? selectedChars : null,
         moral_lesson: moralLesson || null,
-        target_age: targetAge ? parseInt(targetAge) : 6,
-        length,
+        target_age: targetAge ? parseInt(targetAge, 10) : 3,
+        length: 'storybook_10_pages',
+        page_count: 10,
+        text_density: 'low',
         special_elements: specialElements || null,
       })
       console.log('[Generator] ✅ Cuento generado exitosamente');
@@ -122,28 +123,19 @@ export default function Generator() {
 
         <div className="form-row">
           <div className="form-group form-group--flex">
-            <label htmlFor="target_age">Edad objetivo</label>
+            <label htmlFor="target_age">Edad objetivo (2 a 4 años)</label>
             <input
               type="number"
               id="target_age"
               value={targetAge}
               onChange={(e) => setTargetAge(e.target.value)}
-              min="3"
-              max="12"
-              placeholder="6"
+              min="2"
+              max="4"
+              placeholder="3"
             />
-          </div>
-          <div className="form-group form-group--flex">
-            <label htmlFor="length">Longitud</label>
-            <select
-              id="length"
-              value={length}
-              onChange={(e) => setLength(e.target.value)}
-            >
-              <option value="short">Corto (2-3 párrafos)</option>
-              <option value="medium">Medio (4-6 párrafos)</option>
-              <option value="long">Largo (7+ párrafos)</option>
-            </select>
+            <small className="text-muted">
+              Formato editorial fijo: 10 páginas (1 portada + 9 páginas de historia), mucho visual y poco texto.
+            </small>
           </div>
         </div>
 
@@ -176,7 +168,18 @@ export default function Generator() {
         <div className="result-section">
           <div className="result-content">
             <h3 className="story-title">{result.title}</h3>
-            <div className="story-text">{result.content}</div>
+            {result.storybook?.pages?.length ? (
+              <>
+                <p>
+                  Libro generado: 10 páginas (1 portada + {result.storybook.pages.length} páginas de historia)
+                </p>
+                <div className="story-text">
+                  {result.storybook.pages[0]?.text}
+                </div>
+              </>
+            ) : (
+              <div className="story-text">{result.content}</div>
+            )}
             <Link
               to={`/cuentos/${result.id}`}
               className="btn-primary btn-primary--spaced"

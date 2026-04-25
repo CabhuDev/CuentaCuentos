@@ -116,6 +116,7 @@ export default function StoryDetail() {
   const hasTemplate =
     story.illustration_template &&
     Object.keys(story.illustration_template).length > 0
+  const storybookData = story.storybook || story.illustration_template?.storybook || null
 
   return (
     <div className="story-detail">
@@ -165,7 +166,18 @@ export default function StoryDetail() {
           )}
         </div>
 
-        <div className="story-text">{story.content}</div>
+        {storybookData?.pages?.length ? (
+          <div className="storybook-pages">
+            <h4>📖 Libro visual (10 páginas)</h4>
+            {storybookData.pages.map((page) => (
+              <div key={page.pageNumber} className="story-text">
+                <strong>Página {page.pageNumber}:</strong> {page.text}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="story-text">{story.content}</div>
+        )}
 
         {/* Plantilla de Ilustraciones */}
         {hasTemplate && (

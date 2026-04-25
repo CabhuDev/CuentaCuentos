@@ -21,9 +21,11 @@ class StoryGenerateInput(BaseModel):
     theme: str = Field(..., description="Tema principal del cuento")
     character_names: Optional[List[str]] = Field(None, description="Lista de nombres de personajes (opcional)")
     moral_lesson: Optional[str] = Field(None, description="Lección moral opcional")
-    target_age: Optional[int] = Field(6, ge=3, le=12, description="Edad objetivo del niño")
-    length: str = Field("medium", description="Longitud del cuento: short, medium, long")
+    target_age: Optional[int] = Field(3, ge=2, le=12, description="Edad objetivo del niño")
+    length: str = Field("storybook_10_pages", description="Formato editorial del cuento")
     special_elements: Optional[str] = Field(None, description="Elementos especiales opcionales")
+    page_count: int = Field(10, ge=10, le=10, description="Páginas totales del libro (fijo a 10)")
+    text_density: str = Field("low", description="Densidad de texto por página")
 
 
 class StoryBase(BaseModel):
@@ -41,6 +43,7 @@ class StoryResponse(StoryBase):
     version: int
     is_seed: bool
     illustration_template: Optional[Dict[str, Any]] = None
+    storybook: Optional[Dict[str, Any]] = None
     created_at: datetime
 
     class Config:
