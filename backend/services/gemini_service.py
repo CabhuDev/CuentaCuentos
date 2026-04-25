@@ -1,6 +1,6 @@
 # Servicio de integración con Gemini (usando nuevo SDK google-genai)
 from google import genai
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from config import GEMINI_API_KEY
 
 
@@ -56,6 +56,83 @@ class GeminiService:
             return None
         except Exception as e:
             print(f"Error generando cuento: {e}")
+            return None
+
+    async def generate_storybook(
+        self,
+        *,
+        theme: str,
+        main_character: str,
+        supporting_characters: Optional[List[str]] = None,
+        moral_lesson: Optional[str] = None,
+        special_elements: Optional[str] = None,
+        target_age: int = 3,
+    ) -> Optional[Dict[str, Any]]:
+        """Genera un libro infantil estructurado (10 páginas: portada + 9 páginas)."""
+        if not self._configured:
+            raise ValueError("Gemini API no está configurada. Verifica GEMINI_API_KEY.")
+
+        supporting = ", ".join(supporting_characters or []) or "ninguno"
+        moral = moral_lesson or "compartir y cuidar"
+        specials = special_elements or "ninguno"
+
+        storybook_prompt = f"""
+Eres autor e ilustrador de cuentos para niños de 2-4 años.
+
+Devuelve SOLO JSON válido (sin markdown) con esta estructura exacta:
+{{
+  "title": "...",
+  "coverDescription": "...",
+  "pages": [
+    {{
+      "pageNumber": 1,
+      "text": "máx 30 palabras, frases simples",
+      "imageDescription": "80-160 palabras, visual y concreta, sin texto en imagen",
+      "goal": "inicio|avance|resolucion|final"
+    }}
+  ]
+}}
+
+REGLAS OBLIGATORIAS:
+- Exactamente 9 páginas en pages (la portada va fuera)
+- Libro total: 10 páginas (1 portada + 9 historia)
+- Cada "text" con 1-2 frases, máximo 30 palabras
+- Lenguaje ultra simple para 2-4 años
+- Una sola historia cerrada, sin subtramas
+- Tono seguro, cálido y positivo
+- Evita miedo, violencia, tristeza intensa o conflicto complejo
+
+BRIEF:
+- Tema: {theme}
+- Protagonista: {main_character}
+- Personajes secundarios: {supporting}
+- Lección suave: {moral}
+- Elementos especiales: {specials}
+- Edad objetivo: {target_age}
+"""
+
+        try:
+            response = self.client.models.generate_content(
+                model='gemini-2.5-pro',
+                contents=storybook_prompt
+            )
+            response_text = response.text.strip()
+            print(f"[gemini_service] 📘 Respuesta cruda de Gemini (storybook): {response_text[:200]}...")
+
+            import re
+            import json
+
+            json_match = re.search(r'```(?:json)?\s*(\{.*?\})\s*```', response_text, re.DOTALL)
+            if json_match:
+                response_text = json_match.group(1)
+
+            storybook_data = json.loads(response_text)
+            if "title" not in storybook_data or "pages" not in storybook_data:
+                print("[gemini_service] ❌ JSON storybook sin claves mínimas")
+                return None
+            return storybook_data
+        except Exception as e:
+            print(f"Error generando storybook: {e}")
             return None
 
     async def generate_critique(self, story_content: str) -> Optional[Dict[str, Any]]:

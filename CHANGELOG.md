@@ -5,6 +5,50 @@ Todos los cambios notables en el proyecto CuentaCuentos AI se documentarán en e
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
+## [0.4.0] - 2026-04-25
+
+### ✨ Agregado
+
+#### Modo Storybook 2-4 años (10 páginas)
+- **Nuevo flujo editorial en backend**: `/api/stories/generate` ahora produce libros visuales para 2-4 años en formato fijo de **10 páginas** (1 portada + 9 páginas de historia).
+- **Normalización robusta de salida IA** con `backend/services/storybook_service.py`:
+  - recorte automático a 9 páginas de historia,
+  - límite de texto por página (máx. 30 palabras),
+  - relleno seguro de páginas faltantes,
+  - construcción de contenido lineal para almacenamiento/audio.
+- **Plantilla visual storybook_v1** incluida en `illustration_template.storybook` con prompts por portada/página para generación de ilustraciones consistentes.
+- **Schema ampliado** en API:
+  - `StoryGenerateInput` incorpora `page_count=10` y `text_density=low`.
+  - `StoryResponse` incorpora `storybook` opcional.
+
+#### Tests
+- **Nuevos tests unitarios** en `backend/tests/test_storybook_service.py` para validar:
+  - estructura de 9 páginas de historia,
+  - límite de palabras por página,
+  - fallback seguro cuando faltan páginas,
+  - serialización de contenido completo para lectura/audio.
+
+### 📝 Modificado
+
+#### Backend
+- `backend/services/gemini_service.py`: nuevo método `generate_storybook()` con prompt estructurado para libros 2-4 años.
+- `backend/routers/stories.py`: endpoint de generación migrado a salida storybook estructurada + plantilla visual moderna y fallback legacy.
+- `backend/models/schemas.py`: defaults y contratos ajustados al formato editorial (2-4 años, 10 páginas).
+
+#### Frontend
+- `frontend-react/src/pages/Generator.jsx`:
+  - formulario adaptado al modo editorial 2-4 años,
+  - edad por defecto 3 y rango recomendado 2-4,
+  - payload fijo para `storybook_10_pages`.
+- `frontend-react/src/pages/StoryDetail.jsx`:
+  - render de páginas del libro visual cuando existe `storybook`.
+
+### ✅ Verificación
+- `uv run --with pytest pytest tests/test_storybook_service.py -q` → **3 passed**
+- `npm ci && npm run build` (frontend-react) → **build OK**
+
+---
+
 ## [0.3.0] - 2026-02-09
 
 ### ✨ Agregado
